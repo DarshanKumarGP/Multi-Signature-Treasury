@@ -1,0 +1,370 @@
+{
+  "entities": {
+    "Treasury": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Treasury",
+      "type": "object",
+      "description": "Represents a multi-signature treasury.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Treasury entity."
+        },
+        "ownerIds": {
+          "type": "array",
+          "description": "References to User profiles who are owners of this treasury. (Relationship: Treasury 1:N User)",
+          "items": {
+            "type": "string"
+          }
+        },
+        "threshold": {
+          "type": "number",
+          "description": "The number of approvals required for a proposal to be executed."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of the treasury."
+        },
+        "description": {
+          "type": "string",
+          "description": "A description of the treasury."
+        },
+        "created_at": {
+          "type": "string",
+          "description": "Timestamp indicating when the treasury was created.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerIds",
+        "threshold",
+        "name"
+      ]
+    },
+    "Proposal": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Proposal",
+      "type": "object",
+      "description": "Represents a proposal for an action to be taken by the treasury.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Proposal entity."
+        },
+        "treasuryId": {
+          "type": "string",
+          "description": "Reference to the Treasury this proposal belongs to. (Relationship: Treasury 1:N Proposal)"
+        },
+        "proposerId": {
+          "type": "string",
+          "description": "Reference to the User who created the proposal. (Relationship: User 1:N Proposal)"
+        },
+        "description": {
+          "type": "string",
+          "description": "A description of the proposal."
+        },
+        "actions": {
+          "type": "string",
+          "description": "The actions to be taken if the proposal is approved. This should be stored as serialized data, i.e. JSON string."
+        },
+        "approvalIds": {
+          "type": "array",
+          "description": "References to User profiles who have approved this proposal. (Relationship: User N:N Proposal)",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "type": "string",
+          "description": "The status of the proposal (e.g., pending, approved, rejected, executed)."
+        },
+        "created_at": {
+          "type": "string",
+          "description": "Timestamp indicating when the proposal was created.",
+          "format": "date-time"
+        },
+        "timelock_expiration": {
+          "type": "string",
+          "description": "Timestamp indicating when the timelock on the proposal will expire.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "treasuryId",
+        "proposerId",
+        "description",
+        "actions",
+        "status"
+      ]
+    },
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user of the application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the User entity."
+        },
+        "email": {
+          "type": "string",
+          "description": "The user's email address.",
+          "format": "email"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "The user's display name."
+        }
+      },
+      "required": [
+        "id",
+        "email"
+      ]
+    },
+    "Policy": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Policy",
+      "type": "object",
+      "description": "Represents a policy governing treasury operations.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Policy entity."
+        },
+        "treasuryId": {
+          "type": "string",
+          "description": "Reference to the Treasury this policy applies to. (Relationship: Treasury 1:N Policy)"
+        },
+        "type": {
+          "type": "string",
+          "description": "The type of policy (e.g., spending limit, whitelist)."
+        },
+        "configuration": {
+          "type": "string",
+          "description": "Configuration details for the policy. This should be stored as serialized data, i.e. JSON string."
+        },
+        "description": {
+          "type": "string",
+          "description": "A description of the policy."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Indicates whether the policy is currently enabled."
+        }
+      },
+      "required": [
+        "id",
+        "treasuryId",
+        "type",
+        "configuration"
+      ]
+    },
+    "TransactionLog": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "TransactionLog",
+      "type": "object",
+      "description": "Represents a log of transactions executed by the treasury.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the TransactionLog entity."
+        },
+        "treasuryId": {
+          "type": "string",
+          "description": "Reference to the Treasury this transaction log belongs to. (Relationship: Treasury 1:N TransactionLog)"
+        },
+        "proposalId": {
+          "type": "string",
+          "description": "Reference to the Proposal that initiated this transaction. (Relationship: Proposal 1:N TransactionLog)"
+        },
+        "transactionHash": {
+          "type": "string",
+          "description": "The hash of the transaction on the blockchain."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "Timestamp indicating when the transaction was executed.",
+          "format": "date-time"
+        },
+        "success": {
+          "type": "boolean",
+          "description": "Indicates whether the transaction was successful."
+        }
+      },
+      "required": [
+        "id",
+        "treasuryId",
+        "proposalId",
+        "transactionHash",
+        "timestamp",
+        "success"
+      ]
+    },
+    "Signature": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Signature",
+      "type": "object",
+      "description": "Represents a signature on a proposal.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Signature entity."
+        },
+        "proposalId": {
+          "type": "string",
+          "description": "Reference to the Proposal this signature belongs to. (Relationship: Proposal 1:N Signature)"
+        },
+        "signerId": {
+          "type": "string",
+          "description": "Reference to the User who signed the proposal. (Relationship: User 1:N Signature)"
+        },
+        "signature": {
+          "type": "string",
+          "description": "The signature data."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "Timestamp indicating when the signature was created.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "proposalId",
+        "signerId",
+        "signature",
+        "timestamp"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profiles. Uses path-based ownership for access control.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/treasuries/{treasuryId}",
+        "definition": {
+          "entityName": "Treasury",
+          "schema": {
+            "$ref": "#/backend/entities/Treasury"
+          },
+          "description": "Stores treasury metadata.",
+          "params": [
+            {
+              "name": "treasuryId",
+              "description": "The unique identifier of the treasury."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/treasuries/{treasuryId}/proposals/{proposalId}",
+        "definition": {
+          "entityName": "Proposal",
+          "schema": {
+            "$ref": "#/backend/entities/Proposal"
+          },
+          "description": "Stores proposal details. Includes denormalized 'ownerIds' from the parent treasury for authorization independence.",
+          "params": [
+            {
+              "name": "treasuryId",
+              "description": "The unique identifier of the treasury."
+            },
+            {
+              "name": "proposalId",
+              "description": "The unique identifier of the proposal."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/treasuries/{treasuryId}/proposals/{proposalId}/signatures/{signatureId}",
+        "definition": {
+          "entityName": "Signature",
+          "schema": {
+            "$ref": "#/backend/entities/Signature"
+          },
+          "description": "Stores signatures for each proposal.",
+          "params": [
+            {
+              "name": "treasuryId",
+              "description": "The unique identifier of the treasury."
+            },
+            {
+              "name": "proposalId",
+              "description": "The unique identifier of the proposal."
+            },
+            {
+              "name": "signatureId",
+              "description": "The unique identifier of the signature."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/treasuries/{treasuryId}/policies/{policyId}",
+        "definition": {
+          "entityName": "Policy",
+          "schema": {
+            "$ref": "#/backend/entities/Policy"
+          },
+          "description": "Stores policies associated with each treasury.",
+          "params": [
+            {
+              "name": "treasuryId",
+              "description": "The unique identifier of the treasury."
+            },
+            {
+              "name": "policyId",
+              "description": "The unique identifier of the policy."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/treasuries/{treasuryId}/tx_logs/{txLogId}",
+        "definition": {
+          "entityName": "TransactionLog",
+          "schema": {
+            "$ref": "#/backend/entities/TransactionLog"
+          },
+          "description": "Stores transaction logs for each treasury.",
+          "params": [
+            {
+              "name": "treasuryId",
+              "description": "The unique identifier of the treasury."
+            },
+            {
+              "name": "txLogId",
+              "description": "The unique identifier of the transaction log."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore data structure is designed to support a multi-signature treasury MVP, prioritizing authorization independence and clear security rules. It leverages denormalization and structural segregation to avoid complex `get()` calls in security rules and to ensure that each collection has a homogeneous security posture.\n\n*   `/users/{userId}`: Stores user profiles. This collection primarily supports authentication and user data, which is independent of the treasury functionality and uses simple path-based ownership.\n*   `/treasuries/{treasuryId}`: Stores treasury metadata like owner IDs and threshold. This collection is the root for treasury-related data.\n*   `/treasuries/{treasuryId}/proposals/{proposalId}`: Stores proposal details, including a denormalized list of `ownerIds` from the parent treasury for authorization independence. This allows security rules to verify if the user has access to the treasury directly at the proposal level, without needing to `get()` the treasury document. The `proposerId` also helps in scenarios where the proposer might have specific privileges.\n*   `/treasuries/{treasuryId}/proposals/{proposalId}/signatures/{signatureId}`: Stores signatures for each proposal, including `signerId`.  Authorization is simplified as the path implicitly ties the signature to a specific proposal and treasury.\n*   `/treasuries/{treasuryId}/policies/{policyId}`: Stores policies associated with each treasury.  The structure allows easy querying of policies for a given treasury.\n*   `/treasuries/{treasuryId}/tx_logs/{txLogId}`: Stores transaction logs, providing an audit trail for treasury activities. The `treasuryId` ensures the logs are easily queryable by treasury.\n\nThis structure achieves **Authorization Independence** by denormalizing the `ownerIds` from the `treasuries` collection into the `proposals` collection. This allows security rules to validate a user's access to a proposal based solely on the data within the proposal document itself, eliminating the need for costly and complex `get()` calls to the parent treasury. This enables atomic operations and simplifies security rule debugging.\n\nIt supports the required **QAPs** as follows:\n\n*   **Secure `list` operations:** The segregated structure (treasuries, proposals, signatures, policies, tx_logs) ensures that each collection can have its own set of security rules, preventing unauthorized listing of sensitive data.\n*   **Access Control:** Path-based ownership (`/users/{userId}`) and the denormalized `ownerIds` on proposals ensure that only authorized users can create, sign, and execute proposals.\n*   **Data Integrity:** The explicit relationships between treasuries, proposals, signatures, and transaction logs ensure data consistency. For example, each signature is tied to a specific proposal within a specific treasury, preventing signatures from being reused across different proposals or treasuries."
+  }
+}

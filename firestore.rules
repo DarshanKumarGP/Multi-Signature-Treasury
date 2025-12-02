@@ -1,0 +1,195 @@
+/**
+ * Firebase Security Rules for a Multi-Signature Treasury MVP
+ *
+ * ## Core Philosophy
+ * This ruleset enforces a strict "Shared Access" security model centered around Treasuries.
+ * A user's ability to read or write any data related to a treasury (such as proposals, policies, or signatures)
+ * is determined by their membership in that treasury's `ownerIds` list. This creates a secure, collaborative
+ * environment where only designated members can interact with treasury data. Anonymous access is completely denied.
+ *
+ * ## Data Structure
+ * The data is organized hierarchically to reflect the relationships between entities:
+ * - /users/{userId}: Private user profile data.
+ * - /treasuries/{treasuryId}: The root document for a treasury, containing the list of member `ownerIds`.
+ * - /treasuries/{treasuryId}/proposals/{proposalId}: Subcollection for proposals belonging to the treasury.
+ * - /treasuries/{treasuryId}/policies/{policyId}: Subcollection for policies governing the treasury.
+ * - /treasuries/{treasuryId}/tx_logs/{txLogId}: Subcollection for immutable transaction logs (backend-written only).
+ * - /treasuries/{treasuryId}/proposals/{proposalId}/signatures/{signatureId}: Deeply nested subcollection for signatures.
+ *
+ * ## Key Security Decisions
+ * - **Default Deny**: All paths are closed by default. Access is only granted through explicit `allow` statements.
+ * - **No Public Listing**: Listing all users or all treasuries is forbidden to prevent data scraping. Clients must query for data they are authorized to see (e.g., query for treasuries where their UID is in the `ownerIds` array).
+ * - **Backend-Only Writes for Logs**: The `tx_logs` collection is read-only for clients to ensure the integrity of the audit trail. Only backend processes (like Cloud Functions) can write to it.
+ * - **Immutable Signatures**: Once a signature is created, it cannot be updated or deleted by clients, ensuring a permanent record of approval.
+ * - **Ownership Bootstrapping**: When creating a new treasury, the creating user's UID MUST be included in the initial `ownerIds` list, ensuring the treasury has at least one owner from the start.
+ *
+ * ## Denormalization for Authorization
+ * To secure subcollections like `proposals`, these rules use `get()` to check the parent `/treasuries/{treasuryId}` document for the user's membership. This is secure but can impact performance at scale.
+ * FOR PRODUCTION: It is highly recommended to denormalize the `ownerIds` list from the treasury document directly onto each proposal and policy document. This would eliminate the need for `get()` calls, resulting in faster and cheaper rule evaluations.
+ *
+ * ## Structural Segregation
+ * User data (`/users`) is kept in a separate top-level collection from treasury data (`/treasuries`), ensuring a clean separation of security concerns. Similarly, `tx_logs` are segregated and made read-only for clients, while other subcollections allow member writes.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------------
+    // Helper Functions
+    // ------------------------------------------------------------------
+
+    /**
+     * Returns true if the user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Returns true if the authenticated user's UID matches the provided userId.
+     * Used for rules that enforce document ownership.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * Returns true if the document being operated on already exists.
+     * CRITICAL for preventing updates or deletes on non-existent documents.
+     */
+    function isExistingDoc() {
+      return resource != null;
+    }
+
+    /**
+     * Returns true if the user is a member of the specified treasury.
+     * This performs a read to the parent treasury document to check the `ownerIds` list.
+     */
+    function isTreasuryOwner(treasuryId) {
+      return isSignedIn() && request.auth.uid in get(/databases/$(database)/documents/treasuries/$(treasuryId)).data.ownerIds;
+    }
+
+    /**
+     * A composite function for secure updates/deletes.
+     * Ensures the user is a treasury member AND the document exists.
+     */
+    function isExistingTreasuryOwner(treasuryId) {
+      return isTreasuryOwner(treasuryId) && isExistingDoc();
+    }
+
+    // ------------------------------------------------------------------
+    // User Profiles (/users)
+    // ------------------------------------------------------------------
+
+    /**
+     * @description Users can create and manage their own profile document.
+     * @path /users/{userId}
+     * @allow (create) A new user signing up: `auth.uid` matches `{userId}`.
+     * @deny (get) An authenticated user trying to read another user's profile.
+     * @principle Restricts access to a user's own data tree.
+     */
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false; // Prevent scraping all users
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isOwner(userId) && isExistingDoc() && request.resource.data.id == resource.data.id;
+      allow delete: if false; // Users cannot delete their own profile document.
+    }
+
+    // ------------------------------------------------------------------
+    // Treasuries (/treasuries)
+    // ------------------------------------------------------------------
+
+    /**
+     * @description Treasury documents contain the core configuration and list of owners.
+     * Only members of a treasury can read or modify it.
+     * @path /treasuries/{treasuryId}
+     * @allow (create) An authenticated user creating a treasury that includes themselves in `ownerIds`.
+     * @deny (get) A user trying to read a treasury they are not a member of.
+     * @principle Enforces shared ownership based on the `ownerIds` array.
+     */
+    match /treasuries/{treasuryId} {
+      allow get: if isTreasuryOwner(treasuryId);
+      allow list: if false; // Must query by `ownerIds` to list, preventing scraping.
+      allow create: if isSignedIn() && request.auth.uid in request.resource.data.ownerIds;
+      allow update: if isExistingTreasuryOwner(treasuryId);
+      allow delete: if isExistingTreasuryOwner(treasuryId);
+
+      // ------------------------------------------------------------------
+      // Proposals (/treasuries/{treasuryId}/proposals)
+      // ------------------------------------------------------------------
+
+      /**
+       * @description Proposals to spend treasury funds. Access is granted to treasury members.
+       * @path /treasuries/{treasuryId}/proposals/{proposalId}
+       * @allow (create) A treasury member creates a new proposal for their treasury.
+       * @deny (list) A non-member tries to list proposals for a treasury.
+       * @principle Inherits access control from the parent treasury document.
+       */
+      match /proposals/{proposalId} {
+        allow get: if isTreasuryOwner(treasuryId);
+        allow list: if isTreasuryOwner(treasuryId);
+        allow create: if isTreasuryOwner(treasuryId) && request.resource.data.proposerId == request.auth.uid && request.resource.data.treasuryId == treasuryId;
+        allow update: if isExistingTreasuryOwner(treasuryId) && request.resource.data.treasuryId == resource.data.treasuryId && request.resource.data.proposerId == resource.data.proposerId;
+        allow delete: if isExistingTreasuryOwner(treasuryId);
+
+        // ------------------------------------------------------------------
+        // Signatures (/treasuries/{treasuryId}/proposals/{proposalId}/signatures)
+        // ------------------------------------------------------------------
+
+        /**
+         * @description Records of approval from treasury members for a specific proposal.
+         * @path /treasuries/{treasuryId}/proposals/{proposalId}/signatures/{signatureId}
+         * @allow (create) A treasury member adds their own signature to a proposal.
+         * @deny (update) Any user trying to modify an existing signature.
+         * @principle Enforces that signatures are immutable and created only by authorized members.
+         */
+        match /signatures/{signatureId} {
+          allow get: if isTreasuryOwner(treasuryId);
+          allow list: if isTreasuryOwner(treasuryId);
+          allow create: if isTreasuryOwner(treasuryId) && request.resource.data.signerId == request.auth.uid && request.resource.data.proposalId == proposalId;
+          allow update: if false; // Signatures are immutable
+          allow delete: if false; // Signatures cannot be retracted
+        }
+      }
+
+      // ------------------------------------------------------------------
+      // Policies (/treasuries/{treasuryId}/policies)
+      // ------------------------------------------------------------------
+
+      /**
+       * @description Spending policies that govern a treasury's operations.
+       * @path /treasuries/{treasuryId}/policies/{policyId}
+       * @allow (get) A treasury member reads the policies of their treasury.
+       * @deny (create) A non-member tries to add a new policy to a treasury.
+       * @principle Inherits access control from the parent treasury document.
+       */
+      match /policies/{policyId} {
+        allow get: if isTreasuryOwner(treasuryId);
+        allow list: if isTreasuryOwner(treasuryId);
+        allow create: if isTreasuryOwner(treasuryId) && request.resource.data.treasuryId == treasuryId;
+        allow update: if isExistingTreasuryOwner(treasuryId) && request.resource.data.treasuryId == resource.data.treasuryId;
+        allow delete: if isExistingTreasuryOwner(treasuryId);
+      }
+
+      // ------------------------------------------------------------------
+      // Transaction Logs (/treasuries/{treasuryId}/tx_logs)
+      // ------------------------------------------------------------------
+
+      /**
+       * @description An immutable audit trail of executed transactions. Read-only for clients.
+       * @path /treasuries/{treasuryId}/tx_logs/{txLogId}
+       * @allow (list) A treasury member views the transaction history.
+       * @deny (create, update, delete) Any client trying to write to the log.
+       * @principle Secures the audit trail by making it append-only from a trusted backend environment.
+       */
+      match /tx_logs/{txLogId} {
+        allow get: if isTreasuryOwner(treasuryId);
+        allow list: if isTreasuryOwner(treasuryId);
+        allow create: if false; // Writable only by backend functions
+        allow update: if false; // Immutable
+        allow delete: if false; // Immutable
+      }
+    }
+  }
+}
