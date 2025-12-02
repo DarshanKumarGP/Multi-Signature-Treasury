@@ -10,9 +10,14 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import {doc, getDoc, updateDoc, collection, addDoc, serverTimestamp} from 'firebase/firestore';
-import {getSdks} from '@/firebase';
+import {getFirestore, FieldValue} from 'firebase-admin/firestore';
+import {initializeApp, getApps} from 'firebase-admin/app';
 
+if (!getApps().length) {
+  initializeApp();
+}
+
+const db = getFirestore();
 
 const ExecuteProposalInputSchema = z.object({
   proposalId: z.string().describe('The ID of the proposal to execute.'),
@@ -42,13 +47,12 @@ const executeProposalFlow = ai.defineFlow(
     outputSchema: ExecuteProposalOutputSchema,
   },
   async ({ proposalId, treasuryId }) => {
-    const { firestore } = getSdks();
-    const treasuryRef = doc(firestore, 'treasuries', treasuryId);
-    const proposalRef = doc(firestore, 'treasuries', treasuryId, 'proposals', proposalId);
+    const treasuryRef = db.collection('treasuries').doc(treasuryId);
+    const proposalRef = treasuryRef.collection('proposals').doc(proposalId);
 
     try {
-        const treasurySnap = await getDoc(treasuryRef);
-        const proposalSnap = await getDoc(proposalRef);
+        const treasurySnap = await treasuryRef.get();
+        const proposalSnap = await proposalRef.get();
 
         if (!treasurySnap.exists() || !proposalSnap.exists()) {
             return { success: false, txHash: '', message: 'Treasury or Proposal not found.' };
@@ -56,8 +60,8 @@ const executeProposalFlow = ai.defineFlow(
 
         const treasuryData = treasurySnap.data();
         const proposalData = proposalSnap.data();
-        const requiredApprovals = treasuryData.approvalThreshold || 0;
-        const currentApprovals = proposalData.approvals?.length || 0;
+        const requiredApprovals = treasuryData?.approvalThreshold || 0;
+        const currentApprovals = proposalData?.approvals?.length || 0;
 
         if (currentApprovals < requiredApprovals) {
             return { success: false, txHash: '', message: `Threshold not met. Required: ${requiredApprovals}, Actual: ${currentApprovals}.` };
@@ -67,17 +71,17 @@ const executeProposalFlow = ai.defineFlow(
         const txHash = `placeholder_tx_${Date.now()}`;
 
         // Log the transaction
-        const txLogRef = collection(firestore, 'treasuries', treasuryId, 'tx_logs');
-        await addDoc(txLogRef, {
+        const txLogRef = treasuryRef.collection('tx_logs');
+        await txLogRef.add({
             proposalId,
             treasuryId,
             transactionHash: txHash,
             status: 'success',
-            timestamp: serverTimestamp(),
+            timestamp: FieldValue.serverTimestamp(),
         });
         
         // Update proposal status
-        await updateDoc(proposalRef, { status: 'executed' });
+        await proposalRef.update({ status: 'executed' });
 
         return { success: true, txHash, message: 'Proposal executed successfully.' };
     } catch (error) {

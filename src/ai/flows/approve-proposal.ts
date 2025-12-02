@@ -10,8 +10,14 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import {doc, updateDoc, arrayUnion, getDoc} from 'firebase/firestore';
-import {getSdks} from '@/firebase';
+import {getFirestore} from 'firebase-admin/firestore';
+import {initializeApp, getApps} from 'firebase-admin/app';
+
+if (!getApps().length) {
+  initializeApp();
+}
+
+const db = getFirestore();
 
 const ApproveProposalInputSchema = z.object({
   proposalId: z.string().describe('The ID of the proposal to approve.'),
@@ -41,22 +47,21 @@ const approveProposalFlow = ai.defineFlow(
     outputSchema: ApproveProposalOutputSchema,
   },
   async ({ proposalId, treasuryId, signerId }) => {
-    const { firestore } = getSdks();
-    const proposalRef = doc(firestore, 'treasuries', treasuryId, 'proposals', proposalId);
+    const proposalRef = db.collection('treasuries').doc(treasuryId).collection('proposals').doc(proposalId);
 
     try {
-        const proposalSnap = await getDoc(proposalRef);
-        if (!proposalSnap.exists()) {
+        const proposalSnap = await proposalRef.get();
+        if (!proposalSnap.exists) {
             return { success: false, message: 'Proposal not found.' };
         }
 
         const proposalData = proposalSnap.data();
-        if (proposalData.approvals.includes(signerId)) {
+        if (proposalData?.approvals?.includes(signerId)) {
             return { success: false, message: 'Signer has already approved this proposal.' };
         }
 
-        await updateDoc(proposalRef, {
-            approvals: arrayUnion(signerId),
+        await proposalRef.update({
+            approvals: [...(proposalData?.approvals || []), signerId],
         });
 
         return { success: true, message: 'Proposal approved successfully.' };
