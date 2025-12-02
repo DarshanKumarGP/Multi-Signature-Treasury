@@ -9,29 +9,26 @@ service cloud.firestore {
 
     // Treasuries: Allow reads for signed-in users, writes are restricted for MVP.
     match /treasuries/{treasuryId} {
-      allow read: if isSignedIn();
-      // In a real app, write access would be restricted to treasury owners/admins.
-      allow write: if isSignedIn(); 
-    }
+      allow read, write: if isSignedIn();
 
-    // Proposals: Allow reads for signed-in users.
-    // Creation is allowed if the proposer matches the authenticated user.
-    match /proposals/{proposalId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.resource.data.proposerId == request.auth.uid;
-      // Updates are for status changes, typically from backend functions.
-      // For dev, allow signed-in users to update.
-      allow update, delete: if isSignedIn();
+      // Proposals: Allow reads for signed-in users.
+      // Creation is allowed if the proposer matches the authenticated user.
+      match /proposals/{proposalId} {
+        allow read, list: if isSignedIn();
+        allow create: if isSignedIn() && request.resource.data.proposerId == request.auth.uid;
+        // Updates are for status changes, typically from backend functions or authorized users.
+        allow update, delete: if isSignedIn();
 
-      // Signatures: Allow creation if the signer is the authenticated user.
-      match /signatures/{signerId} {
-        allow read: if isSignedIn();
-        allow create: if isSignedIn() && request.resource.data.signer == request.auth.uid;
-        // Signatures are immutable
-        allow update, delete: if false;
+        // Signatures: Allow creation if the signer is the authenticated user.
+        match /signatures/{signerId} {
+          allow read: if isSignedIn();
+          allow create: if isSignedIn() && request.resource.data.signer == request.auth.uid;
+          // Signatures are immutable
+          allow update, delete: if false;
+        }
       }
     }
-
+    
     // Policies: Read-only for clients for now.
     match /policies/{policyId} {
       allow read: if isSignedIn();
@@ -44,9 +41,10 @@ service cloud.firestore {
       allow write: if false; // Only backend functions can write logs.
     }
     
-    // Users: Basic rule to allow users to manage their own document
+    // Users: Basic rule to allow users to manage their own document and for others to read it
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read: if isSignedIn();
+      allow write: if request.auth != null && request.auth.uid == userId;
     }
   }
 }
