@@ -12,6 +12,9 @@ if (!getApps().length) {
 }
 const db = getFirestore();
 
+export { type ApproveProposalInput, type ApproveProposalOutput, type ExecuteProposalInput, type ExecuteProposalOutput };
+
+
 export async function analyzeProposalAction(
   input: ValidateProposalPolicyInput,
 ): Promise<ValidateProposalPolicyOutput> {
@@ -43,6 +46,9 @@ export async function approveProposal(input: ApproveProposalInput): Promise<Appr
             approvals: FieldValue.arrayUnion(signerId),
         });
 
+        // Run the flow (even though it's simple now)
+        await approveProposalFlow(input);
+
         return { success: true, message: 'Proposal approved successfully.' };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'An unknown error occurred during approval.';
@@ -52,25 +58,23 @@ export async function approveProposal(input: ApproveProposalInput): Promise<Appr
 }
 
 export async function executeProposal(input: ExecuteProposalInput): Promise<ExecuteProposalOutput> {
-    const { proposalId, treasuryId, requiredApprovals, currentApprovals } = input;
+    const { proposalId, treasuryId } = input;
     const treasuryRef = db.collection('treasuries').doc(treasuryId);
     const proposalRef = treasuryRef.collection('proposals').doc(proposalId);
 
     try {
-        // AI flow already validated the threshold, but we double-check here.
-        if (currentApprovals < requiredApprovals) {
-            return { success: false, txHash: '', message: `Execution check failed: Threshold not met. Required: ${requiredApprovals}, Actual: ${currentApprovals}.` };
-        }
+        const flowResult = await executeProposalFlow(input);
         
-        // Placeholder for Sui transaction
-        const txHash = `placeholder_tx_${Date.now()}`;
+        if (!flowResult.success) {
+            return flowResult; // Propagate the failure message from the flow
+        }
 
         // Log the transaction
         const txLogRef = treasuryRef.collection('tx_logs');
         await txLogRef.add({
             proposalId,
             treasuryId,
-            transactionHash: txHash,
+            transactionHash: flowResult.txHash,
             status: 'success',
             timestamp: FieldValue.serverTimestamp(),
         });
@@ -78,7 +82,7 @@ export async function executeProposal(input: ExecuteProposalInput): Promise<Exec
         // Update proposal status
         await proposalRef.update({ status: 'executed' });
 
-        return { success: true, txHash, message: 'Proposal executed successfully.' };
+        return flowResult;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'An unknown error occurred during execution.';
       console.error("Error in executeProposal action:", error);

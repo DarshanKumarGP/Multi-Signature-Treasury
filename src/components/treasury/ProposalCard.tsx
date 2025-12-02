@@ -12,11 +12,11 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Lightbulb, CheckCircle, Bot, Loader2, Play, AlertTriangle } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { analyzeProposalAction, approveProposal, executeProposal } from '@/app/actions';
+import { analyzeProposalAction, ApproveProposalInput, approveProposal, ApproveProposalOutput, ExecuteProposalInput, executeProposal, ExecuteProposalOutput } from '@/app/actions';
 import { useToast } from '@/hooks/use-toast';
 import type { Proposal, Treasury, Owner, AIAnalysisState } from "@/lib/types";
-import { useUser, useFirestore, useMemoFirebase } from '@/firebase';
-import { Timestamp, doc, updateDoc } from 'firebase/firestore';
+import { useUser } from '@/firebase';
+import { Timestamp } from 'firebase/firestore';
 
 
 interface ProposalCardProps {
@@ -24,6 +24,8 @@ interface ProposalCardProps {
   treasury: Treasury;
   owners: Owner[];
   onAnalysisComplete: (proposalId: string, aiAnalysis: AIAnalysisState) => void;
+  onApprove: (input: ApproveProposalInput) => Promise<ApproveProposalOutput>;
+  onExecute: (input: ExecuteProposalInput) => Promise<ExecuteProposalOutput>;
 }
 
 function formatProposalDate(timestamp: Timestamp | string): string {
@@ -32,10 +34,9 @@ function formatProposalDate(timestamp: Timestamp | string): string {
     return formatDistanceToNow(date, { addSuffix: true });
 }
 
-export function ProposalCard({ proposal, treasury, owners, onAnalysisComplete }: ProposalCardProps) {
+export function ProposalCard({ proposal, treasury, owners, onAnalysisComplete, onApprove, onExecute }: ProposalCardProps) {
   const { toast } = useToast();
   const { user } = useUser();
-  const firestore = useFirestore();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isApproving, setIsApproving] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
@@ -77,15 +78,20 @@ export function ProposalCard({ proposal, treasury, owners, onAnalysisComplete }:
     if(!user || !treasury) return;
     setIsApproving(true);
     try {
-      await approveProposal({
+      const result = await onApprove({
         proposalId: proposal.id,
         treasuryId: treasury.id,
         signerId: user.uid,
       });
-      toast({
-        title: "Proposal Approved",
-        description: "Your approval has been recorded.",
-      });
+
+      if (result.success) {
+        toast({
+            title: "Proposal Approved",
+            description: "Your approval has been recorded.",
+        });
+      } else {
+        throw new Error(result.message);
+      }
     } catch (error) {
       toast({
         variant: "destructive",
@@ -98,10 +104,10 @@ export function ProposalCard({ proposal, treasury, owners, onAnalysisComplete }:
   };
 
   const handleExecute = async () => {
-    if (!treasury || !firestore) return;
+    if (!treasury) return;
     setIsExecuting(true);
     try {
-      const result = await executeProposal({ 
+      const result = await onExecute({ 
         proposalId: proposal.id, 
         treasuryId: treasury.id,
         requiredApprovals: aiAnalysis.status === 'done' ? aiAnalysis.requiredApprovals! : treasury.approvalThreshold,

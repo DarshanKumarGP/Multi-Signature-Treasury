@@ -3,17 +3,18 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { ProposalCard } from "./ProposalCard";
 import type { Proposal, Treasury, Owner, AIAnalysisState } from "@/lib/types";
+import { ApproveProposalInput, ApproveProposalOutput, ExecuteProposalInput, ExecuteProposalOutput } from "@/app/actions";
 
 interface ProposalListProps {
   proposals: Proposal[];
   treasury: Treasury;
   owners: Owner[];
   onAnalysisComplete: (proposalId: string, aiAnalysis: AIAnalysisState) => void;
-  onApprove: (proposalId: string) => void;
-  onExecute: (proposalId: string) => void;
+  onApprove: (input: ApproveProposalInput) => Promise<ApproveProposalOutput>;
+  onExecute: (input: ExecuteProposalInput) => Promise<ExecuteProposalOutput>;
 }
 
-export function ProposalList({ proposals, treasury, onAnalysisComplete, owners }: ProposalListProps) {
+export function ProposalList({ proposals, treasury, onAnalysisComplete, onApprove, onExecute, owners }: ProposalListProps) {
   const pendingProposals = proposals.filter(p => p.status === 'pending');
   const executedProposals = proposals.filter(p => p.status === 'executed');
 
@@ -38,6 +39,8 @@ export function ProposalList({ proposals, treasury, onAnalysisComplete, owners }
                     proposal={proposal} 
                     treasury={treasury}
                     onAnalysisComplete={onAnalysisComplete}
+                    onApprove={onApprove}
+                    onExecute={onExecute}
                     owners={owners}
                   />
                 ))
@@ -55,6 +58,8 @@ export function ProposalList({ proposals, treasury, onAnalysisComplete, owners }
                     proposal={proposal} 
                     treasury={treasury}
                     onAnalysisComplete={onAnalysisComplete}
+                    onApprove={onApprove}
+                    onExecute={onExecute}
                     owners={owners}
                   />
                 ))

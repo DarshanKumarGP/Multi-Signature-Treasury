@@ -179,8 +179,8 @@ export function Dashboard() {
             proposals={proposals} 
             treasury={treasury}
             onAnalysisComplete={handleAnalysisComplete}
-            onApprove={() => {}}
-            onExecute={() => {}}
+            onApprove={approveProposal}
+            onExecute={executeProposal}
             owners={owners}
           />
         </div>
