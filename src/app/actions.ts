@@ -1,3 +1,4 @@
+
 "use server";
 
 import { validateProposalPolicy, ValidateProposalPolicyInput, ValidateProposalPolicyOutput } from "@/ai/flows/validate-proposal-policy";
@@ -6,15 +7,10 @@ import { executeProposal as executeProposalFlow, ExecuteProposalInput, ExecutePr
 
 
 export async function analyzeProposalAction(
-  input: Omit<ValidateProposalPolicyInput, 'assetValue'>,
-  assetValue: number
+  input: ValidateProposalPolicyInput,
 ): Promise<ValidateProposalPolicyOutput> {
   try {
-    const fullInput: ValidateProposalPolicyInput = {
-      ...input,
-      assetValue,
-    };
-    const result = await validateProposalPolicy(fullInput);
+    const result = await validateProposalPolicy(input);
     return result;
   } catch (error) {
     console.error("Error analyzing proposal policy:", error);

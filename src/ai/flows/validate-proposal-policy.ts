@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -35,19 +36,21 @@ const validateProposalPolicyPrompt = ai.definePrompt({
   name: 'validateProposalPolicyPrompt',
   input: {schema: ValidateProposalPolicyInputSchema},
   output: {schema: ValidateProposalPolicyOutputSchema},
-  prompt: `You are an AI assistant that validates treasury proposals against predefined policies to determine the required number of approvals.
+  prompt: `You are an AI assistant that validates treasury proposals against a set of predefined policies to determine the required number of approvals.
 
-  Here's the proposal description:
-  {{proposalDescription}}
+Context:
+- Proposal Description: {{proposalDescription}}
+- Current Approvals: {{currentApprovals}}
+- Total Treasury Asset Value: {{assetValue}}
 
-  Here are the current policy rules:
-  {{policyRules}}
+Policy Rules:
+{{policyRules}}
 
-  The current number of approvals is: {{currentApprovals}}
-  The total asset value in the treasury is: {{assetValue}}
+Your task is to analyze the proposal based on the provided policy rules. Determine the exact number of approvals required for this specific proposal.
 
-  Based on these policies, determine the required number of approvals for this proposal.
-  Also, provide a detailed explanation of how the proposal complies with or violates the defined policies.  Ensure that the output is valid JSON.
+Provide a clear, concise explanation for your decision, referencing the specific rule(s) that apply. For example, if a high-value rule is triggered, mention it.
+
+Ensure your output is a valid JSON object matching the required schema.
   `,
 });
 

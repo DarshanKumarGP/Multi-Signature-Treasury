@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from 'react';
@@ -47,10 +48,11 @@ export function ProposalCard({ proposal, treasury, owners, onAnalysisComplete, o
     onAnalysisComplete(proposal.id, { status: 'loading' });
     try {
       const result = await analyzeProposalAction({
-        proposalDescription: `${proposal.title}: ${proposal.description}`,
+        proposalDescription: `${proposal.title}: ${proposal.description} for a value of ${proposal.value}.`,
         currentApprovals: proposal.approvals.length,
         policyRules: treasury.policy,
-      }, treasury.totalAssets);
+        assetValue: treasury.totalAssets,
+      });
       onAnalysisComplete(proposal.id, { ...result, status: 'done' });
       toast({
         title: "Analysis Complete",
