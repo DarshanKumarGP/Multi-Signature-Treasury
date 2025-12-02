@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/firebase';
 import { initiateEmailSignIn, initiateEmailSignUp } from '@/firebase/non-blocking-login';
 import { useToast } from '@/hooks/use-toast';
+import { FirebaseError } from 'firebase/app';
 
 const loginSchema = z.object({
   email: z.string().email({ message: 'Please enter a valid email address.' }),
@@ -32,27 +33,44 @@ export function Login() {
     },
   });
 
-  const handleSignIn = (values: LoginFormValues) => {
+  const getFirebaseErrorMessage = (error: any): string => {
+    if (error instanceof FirebaseError) {
+      switch (error.code) {
+        case 'auth/invalid-credential':
+          return 'Invalid email or password. Please try again.';
+        case 'auth/email-already-in-use':
+          return 'This email is already registered. Please sign in.';
+        case 'auth/weak-password':
+          return 'The password is too weak. Please use at least 6 characters.';
+        default:
+          return error.message;
+      }
+    }
+    return error instanceof Error ? error.message : 'An unexpected error occurred.';
+  }
+
+  const handleSignIn = async (values: LoginFormValues) => {
     if (!auth) return;
     setIsSubmitting(true);
     try {
-      initiateEmailSignIn(auth, values.email, values.password);
+      await initiateEmailSignIn(auth, values.email, values.password);
       // The onAuthStateChanged listener in FirebaseProvider will handle the redirect.
     } catch (error) {
        toast({
         variant: 'destructive',
         title: 'Sign In Failed',
-        description: error instanceof Error ? error.message : 'An unexpected error occurred.',
+        description: getFirebaseErrorMessage(error),
       });
+    } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleSignUp = (values: LoginFormValues) => {
+  const handleSignUp = async (values: LoginFormValues) => {
     if (!auth) return;
     setIsSubmitting(true);
     try {
-        initiateEmailSignUp(auth, values.email, values.password);
+        await initiateEmailSignUp(auth, values.email, values.password);
         // The onAuthStateChanged listener in FirebaseProvider will handle the redirect.
         toast({
             title: 'Account Created',
@@ -62,8 +80,9 @@ export function Login() {
         toast({
             variant: 'destructive',
             title: 'Sign Up Failed',
-            description: error instanceof Error ? error.message : 'An unexpected error occurred.',
+            description: getFirebaseErrorMessage(error),
         });
+    } finally {
         setIsSubmitting(false);
     }
   };

@@ -1,29 +1,46 @@
 'use client';
 import {
-  Auth, // Import Auth type for type hinting
+  Auth,
   signInAnonymously,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
-  // Assume getAuth and app are initialized elsewhere
 } from 'firebase/auth';
 
 /** Initiate anonymous sign-in (non-blocking). */
 export function initiateAnonymousSignIn(authInstance: Auth): void {
-  // CRITICAL: Call signInAnonymously directly. Do NOT use 'await signInAnonymously(...)'.
-  signInAnonymously(authInstance);
-  // Code continues immediately. Auth state change is handled by onAuthStateChanged listener.
+  signInAnonymously(authInstance).catch((error) => {
+    // Although not used in the current Login component, it's good practice to handle errors.
+    console.error("Anonymous sign-in failed:", error);
+    // In a real app, you might want to show a generic error message to the user.
+  });
 }
 
 /** Initiate email/password sign-up (non-blocking). */
-export function initiateEmailSignUp(authInstance: Auth, email: string, password: string): void {
-  // CRITICAL: Call createUserWithEmailAndPassword directly. Do NOT use 'await createUserWithEmailAndPassword(...)'.
-  createUserWithEmailAndPassword(authInstance, email, password);
-  // Code continues immediately. Auth state change is handled by onAuthStateChanged listener.
+export function initiateEmailSignUp(authInstance: Auth, email: string, password: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+        createUserWithEmailAndPassword(authInstance, email, password)
+            .then(userCredential => {
+                // Sign-up successful, onAuthStateChanged will handle the rest.
+                resolve();
+            })
+            .catch(error => {
+                // Sign-up failed.
+                reject(error);
+            });
+    });
 }
 
 /** Initiate email/password sign-in (non-blocking). */
-export function initiateEmailSignIn(authInstance: Auth, email: string, password: string): void {
-  // CRITICAL: Call signInWithEmailAndPassword directly. Do NOT use 'await signInWithEmailAndPassword(...)'.
-  signInWithEmailAndPassword(authInstance, email, password);
-  // Code continues immediately. Auth state change is handled by onAuthStateChanged listener.
+export function initiateEmailSignIn(authInstance: Auth, email: string, password: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+        signInWithEmailAndPassword(authInstance, email, password)
+            .then(userCredential => {
+                // Sign-in successful, onAuthStateChanged will handle the rest.
+                resolve();
+            })
+            .catch(error => {
+                // Sign-in failed.
+                reject(error);
+            });
+    });
 }
