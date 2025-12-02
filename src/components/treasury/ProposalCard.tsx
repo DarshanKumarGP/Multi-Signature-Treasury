@@ -12,11 +12,11 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Lightbulb, CheckCircle, Bot, Loader2, Play, AlertTriangle } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { analyzeProposalAction } from '@/app/actions';
+import { analyzeProposalAction, approveProposal, executeProposal } from '@/app/actions';
 import { useToast } from '@/hooks/use-toast';
 import type { Proposal, Treasury, Owner, AIAnalysisState } from "@/lib/types";
-import { useUser } from '@/firebase';
-import { Timestamp } from 'firebase/firestore';
+import { useUser, useFirestore, useMemoFirebase } from '@/firebase';
+import { Timestamp, doc, updateDoc } from 'firebase/firestore';
 
 
 interface ProposalCardProps {
@@ -24,8 +24,6 @@ interface ProposalCardProps {
   treasury: Treasury;
   owners: Owner[];
   onAnalysisComplete: (proposalId: string, aiAnalysis: AIAnalysisState) => void;
-  onApprove: (proposalId: string) => void;
-  onExecute: (proposalId: string) => void;
 }
 
 function formatProposalDate(timestamp: Timestamp | string): string {
@@ -34,10 +32,14 @@ function formatProposalDate(timestamp: Timestamp | string): string {
     return formatDistanceToNow(date, { addSuffix: true });
 }
 
-export function ProposalCard({ proposal, treasury, owners, onAnalysisComplete, onApprove, onExecute }: ProposalCardProps) {
+export function ProposalCard({ proposal, treasury, owners, onAnalysisComplete }: ProposalCardProps) {
   const { toast } = useToast();
   const { user } = useUser();
+  const firestore = useFirestore();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isApproving, setIsApproving] = useState(false);
+  const [isExecuting, setIsExecuting] = useState(false);
+  
   const aiAnalysis = proposal.aiAnalysis || { status: 'idle' };
   const isExecuted = proposal.status === 'executed';
   
@@ -70,6 +72,61 @@ export function ProposalCard({ proposal, treasury, owners, onAnalysisComplete, o
       setIsAnalyzing(false);
     }
   };
+
+  const handleApprove = async () => {
+    if(!user || !treasury) return;
+    setIsApproving(true);
+    try {
+      await approveProposal({
+        proposalId: proposal.id,
+        treasuryId: treasury.id,
+        signerId: user.uid,
+      });
+      toast({
+        title: "Proposal Approved",
+        description: "Your approval has been recorded.",
+      });
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Approval Failed",
+        description: error instanceof Error ? error.message : "An unknown error occurred.",
+      });
+    } finally {
+      setIsApproving(false);
+    }
+  };
+
+  const handleExecute = async () => {
+    if (!treasury || !firestore) return;
+    setIsExecuting(true);
+    try {
+      const result = await executeProposal({ 
+        proposalId: proposal.id, 
+        treasuryId: treasury.id,
+        requiredApprovals: aiAnalysis.status === 'done' ? aiAnalysis.requiredApprovals! : treasury.approvalThreshold,
+        currentApprovals: proposal.approvals.length,
+      });
+      
+      if(result.success) {
+        toast({
+          title: "Execution Submitted",
+          description: `Transaction submitted with hash: ${result.txHash.slice(0,10)}...`,
+        });
+      } else {
+        throw new Error(result.message);
+      }
+    } catch (error) {
+       toast({
+        variant: "destructive",
+        title: "Execution Failed",
+        description: error instanceof Error ? error.message : "An unknown error occurred.",
+      });
+    } finally {
+      setIsExecuting(false);
+    }
+  };
+
 
   const getOwnerById = (id: string) => owners.find(o => o.id === id);
 
@@ -156,14 +213,14 @@ export function ProposalCard({ proposal, treasury, owners, onAnalysisComplete, o
             </Button>
             <Button 
               variant="outline"
-              onClick={() => onApprove(proposal.id)}
-              disabled={isAnalyzing || alreadyApproved || proposal.status !== 'pending' }
+              onClick={handleApprove}
+              disabled={isAnalyzing || isApproving || alreadyApproved || proposal.status !== 'pending' }
             >
-              <CheckCircle className="mr-2 h-4 w-4" />
+              {isApproving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle className="mr-2 h-4 w-4" />}
               {alreadyApproved ? 'Approved' : 'Approve'}
             </Button>
-            <Button onClick={() => onExecute(proposal.id)} disabled={!canExecute} className="bg-accent hover:bg-accent/90 text-accent-foreground">
-              <Play className="mr-2 h-4 w-4" />
+            <Button onClick={handleExecute} disabled={!canExecute || isExecuting} className="bg-accent hover:bg-accent/90 text-accent-foreground">
+              {isExecuting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />}
               Execute
             </Button>
           </CardFooter>

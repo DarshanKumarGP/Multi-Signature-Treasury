@@ -1,3 +1,4 @@
+
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { ProposalCard } from "./ProposalCard";
@@ -12,7 +13,7 @@ interface ProposalListProps {
   onExecute: (proposalId: string) => void;
 }
 
-export function ProposalList({ proposals, treasury, onAnalysisComplete, onApprove, onExecute, owners }: ProposalListProps) {
+export function ProposalList({ proposals, treasury, onAnalysisComplete, owners }: ProposalListProps) {
   const pendingProposals = proposals.filter(p => p.status === 'pending');
   const executedProposals = proposals.filter(p => p.status === 'executed');
 
@@ -37,8 +38,6 @@ export function ProposalList({ proposals, treasury, onAnalysisComplete, onApprov
                     proposal={proposal} 
                     treasury={treasury}
                     onAnalysisComplete={onAnalysisComplete}
-                    onApprove={onApprove}
-                    onExecute={onExecute}
                     owners={owners}
                   />
                 ))
@@ -56,8 +55,6 @@ export function ProposalList({ proposals, treasury, onAnalysisComplete, onApprov
                     proposal={proposal} 
                     treasury={treasury}
                     onAnalysisComplete={onAnalysisComplete}
-                    onApprove={onApprove}
-                    onExecute={onExecute}
                     owners={owners}
                   />
                 ))

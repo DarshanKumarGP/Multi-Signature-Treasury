@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -13,11 +14,8 @@ import {z} from 'genkit';
 import {getFirestore} from 'firebase-admin/firestore';
 import {initializeApp, getApps} from 'firebase-admin/app';
 
-if (!getApps().length) {
-  initializeApp();
-}
-
-const db = getFirestore();
+// This flow now only contains logic and does not directly interact with Firestore.
+// The data will be passed in from the action.
 
 const ApproveProposalInputSchema = z.object({
   proposalId: z.string().describe('The ID of the proposal to approve.'),
@@ -46,28 +44,9 @@ const approveProposalFlow = ai.defineFlow(
     inputSchema: ApproveProposalInputSchema,
     outputSchema: ApproveProposalOutputSchema,
   },
-  async ({ proposalId, treasuryId, signerId }) => {
-    const proposalRef = db.collection('treasuries').doc(treasuryId).collection('proposals').doc(proposalId);
-
-    try {
-        const proposalSnap = await proposalRef.get();
-        if (!proposalSnap.exists) {
-            return { success: false, message: 'Proposal not found.' };
-        }
-
-        const proposalData = proposalSnap.data();
-        if (proposalData?.approvals?.includes(signerId)) {
-            return { success: false, message: 'Signer has already approved this proposal.' };
-        }
-
-        await proposalRef.update({
-            approvals: [...(proposalData?.approvals || []), signerId],
-        });
-
-        return { success: true, message: 'Proposal approved successfully.' };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'An unknown error occurred during approval.';
-      return { success: false, message };
-    }
+  async (input) => {
+    // Logic is now simplified as the data validation happens in the component/action
+    // This flow can be extended with more complex AI-driven approval logic in the future.
+    return { success: true, message: 'Proposal approval processed by the flow.' };
   }
 );

@@ -59,7 +59,7 @@ export function Dashboard() {
 
   const proposalsQuery = useMemoFirebase(() => 
     firestore ? collection(firestore, 'treasuries', TREASURY_ID, 'proposals') : null
-  , [firestore, treasury]);
+  , [firestore]);
   const { data: proposals, isLoading: isLoadingProposals } = useCollection<Proposal>(proposalsQuery);
   
   const ownersQuery = useMemoFirebase(() =>
@@ -159,44 +159,6 @@ export function Dashboard() {
     await updateDocumentNonBlocking(proposalRef, { aiAnalysis });
   }, [firestore, treasury]);
   
-  const handleApprove = useCallback(async (proposalId: string) => {
-    if(!user || !treasury) return;
-    try {
-      await approveProposal({
-        proposalId,
-        treasuryId: TREASURY_ID,
-        signerId: user.uid,
-      });
-      toast({
-        title: "Proposal Approved",
-        description: "Your approval has been recorded.",
-      });
-    } catch (error) {
-      toast({
-        variant: "destructive",
-        title: "Approval Failed",
-        description: error instanceof Error ? error.message : "An unknown error occurred.",
-      });
-    }
-  }, [user, toast, treasury]);
-
-  const handleExecute = useCallback(async (proposalId: string) => {
-    if (!treasury) return;
-    try {
-      const result = await executeProposal({ proposalId, treasuryId: TREASURY_ID });
-      toast({
-        title: "Execution Submitted",
-        description: `Transaction submitted with hash: ${result.txHash.slice(0,10)}...`,
-      });
-    } catch (error) {
-       toast({
-        variant: "destructive",
-        title: "Execution Failed",
-        description: error instanceof Error ? error.message : "An unknown error occurred.",
-      });
-    }
-  }, [toast, treasury]);
-  
   if (isLoadingTreasury || isLoadingProposals || isLoadingOwners || !treasury || !proposals || !owners || isSeeding) {
     return <div className="text-center pt-10">Loading Treasury Data...</div>;
   }
@@ -217,8 +179,8 @@ export function Dashboard() {
             proposals={proposals} 
             treasury={treasury}
             onAnalysisComplete={handleAnalysisComplete}
-            onApprove={handleApprove}
-            onExecute={handleExecute}
+            onApprove={() => {}}
+            onExecute={() => {}}
             owners={owners}
           />
         </div>
@@ -231,4 +193,3 @@ export function Dashboard() {
     </>
   );
 }
-
