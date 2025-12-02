@@ -25,7 +25,7 @@ import type { Proposal } from '@/lib/types';
 type CreateProposalFormValues = z.infer<typeof createProposalSchema>;
 
 interface CreateProposalDialogProps {
-  onCreateProposal: (newProposalData: Omit<Proposal, 'id' | 'status' | 'approvals' | 'createdAt' | 'aiAnalysis'>) => void;
+  onCreateProposal: (newProposalData: Omit<Proposal, 'id' | 'status' | 'approvals' | 'createdAt' | 'aiAnalysis' | 'proposerId' | 'treasuryId'>) => void;
 }
 
 export function CreateProposalDialog({ onCreateProposal }: CreateProposalDialogProps) {

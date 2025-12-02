@@ -14,6 +14,9 @@ import { formatDistanceToNow } from 'date-fns';
 import { analyzeProposalAction } from '@/app/actions';
 import { useToast } from '@/hooks/use-toast';
 import type { Proposal, Treasury, Owner, AIAnalysisState } from "@/lib/types";
+import { useUser } from '@/firebase';
+import { Timestamp } from 'firebase/firestore';
+
 
 interface ProposalCardProps {
   proposal: Proposal;
@@ -24,14 +27,20 @@ interface ProposalCardProps {
   onExecute: (proposalId: string) => void;
 }
 
+function formatProposalDate(timestamp: Timestamp | string): string {
+    if (!timestamp) return '...';
+    const date = timestamp instanceof Timestamp ? timestamp.toDate() : new Date(timestamp);
+    return formatDistanceToNow(date, { addSuffix: true });
+}
+
 export function ProposalCard({ proposal, treasury, owners, onAnalysisComplete, onApprove, onExecute }: ProposalCardProps) {
   const { toast } = useToast();
+  const { user } = useUser();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const aiAnalysis = proposal.aiAnalysis;
+  const aiAnalysis = proposal.aiAnalysis || { status: 'idle' };
   const isExecuted = proposal.status === 'executed';
   
-  // In a real DApp, this would come from the connected wallet.
-  const currentUserAddress = owners[0]?.address;
+  const currentUserAddress = user?.uid;
 
   const handleAnalyze = async () => {
     setIsAnalyzing(true);
@@ -60,12 +69,12 @@ export function ProposalCard({ proposal, treasury, owners, onAnalysisComplete, o
     }
   };
 
-  const getOwnerByAddress = (address: string) => owners.find(o => o.address === address);
+  const getOwnerById = (id: string) => owners.find(o => o.id === id);
 
   const requiredApprovals = aiAnalysis.status === 'done' ? aiAnalysis.requiredApprovals : treasury.approvalThreshold;
   const progress = (proposal.approvals.length / requiredApprovals) * 100;
   const canExecute = proposal.status === 'pending' && proposal.approvals.length >= requiredApprovals;
-  const alreadyApproved = proposal.approvals.includes(currentUserAddress);
+  const alreadyApproved = currentUserAddress ? proposal.approvals.includes(currentUserAddress) : false;
 
   return (
     <TooltipProvider>
@@ -75,7 +84,7 @@ export function ProposalCard({ proposal, treasury, owners, onAnalysisComplete, o
             <div>
               <CardTitle className="text-lg">{proposal.title}</CardTitle>
               <CardDescription>
-                Created {formatDistanceToNow(new Date(proposal.createdAt), { addSuffix: true })}
+                Created {formatProposalDate(proposal.createdAt)}
               </CardDescription>
             </div>
             <Badge variant={isExecuted ? "secondary" : "default"} className={isExecuted ? "" : "bg-green-600/20 text-green-400 border-green-600/30"}>
@@ -103,18 +112,18 @@ export function ProposalCard({ proposal, treasury, owners, onAnalysisComplete, o
             </div>
             <Progress value={progress} />
             <div className="flex items-center pt-2">
-              {proposal.approvals.map(address => {
-                const owner = getOwnerByAddress(address);
+              {proposal.approvals.map(userId => {
+                const owner = getOwnerById(userId);
                 return (
-                  <Tooltip key={address}>
+                  <Tooltip key={userId}>
                     <TooltipTrigger>
                       <Avatar className="h-8 w-8 border-2 border-background -ml-2">
-                        <AvatarImage src={owner?.avatarUrl} alt={owner?.name} data-ai-hint="person face" />
-                        <AvatarFallback>{owner?.name.charAt(0)}</AvatarFallback>
+                        <AvatarImage src={owner?.avatarUrl} alt={owner?.displayName} data-ai-hint="person face" />
+                        <AvatarFallback>{owner?.displayName?.charAt(0)}</AvatarFallback>
                       </Avatar>
                     </TooltipTrigger>
                     <TooltipContent>
-                      <p>Approved by {owner?.name}</p>
+                      <p>Approved by {owner?.displayName}</p>
                     </TooltipContent>
                   </Tooltip>
                 );
@@ -146,7 +155,7 @@ export function ProposalCard({ proposal, treasury, owners, onAnalysisComplete, o
             <Button 
               variant="outline"
               onClick={() => onApprove(proposal.id)}
-              disabled={isAnalyzing || aiAnalysis.status !== 'done' || alreadyApproved}
+              disabled={isAnalyzing || alreadyApproved || proposal.status !== 'pending' }
             >
               <CheckCircle className="mr-2 h-4 w-4" />
               {alreadyApproved ? 'Approved' : 'Approve'}

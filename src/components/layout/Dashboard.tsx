@@ -10,85 +10,126 @@ import { EmergencyShutdown } from '@/components/treasury/EmergencyShutdown';
 import { CreateProposalDialog } from '@/components/treasury/CreateProposalDialog';
 import { DepositDialog } from '@/components/treasury/DepositDialog';
 import { useToast } from '@/hooks/use-toast';
+import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
+import { collection, query, where, doc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
+import { addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { approveProposal, executeProposal } from '@/app/actions';
 
-export function Dashboard({ 
-  initialTreasury, 
-  initialProposals, 
-  initialOwners 
-}: {
-  initialTreasury: Treasury;
-  initialProposals: Proposal[];
-  initialOwners: Owner[];
-}) {
-  const [treasury, setTreasury] = useState<Treasury>(initialTreasury);
-  const [proposals, setProposals] = useState<Proposal[]>(initialProposals);
+
+export function Dashboard() {
   const { toast } = useToast();
+  const firestore = useFirestore();
+  const { user } = useUser();
 
-  const handleCreateProposal = useCallback((newProposalData: Omit<Proposal, 'id' | 'status' | 'approvals' | 'createdAt' | 'aiAnalysis'>) => {
-    const newProposal: Proposal = {
+  // For this MVP, we'll assume there's only one treasury.
+  // In a real app, you'd have a way to select or create treasuries.
+  const TREASURY_ID = "main_treasury"; 
+
+  const treasuriesQuery = useMemoFirebase(() => 
+    firestore ? query(collection(firestore, 'treasuries'), where('id', '==', TREASURY_ID)) : null
+  , [firestore]);
+  const { data: treasuries, isLoading: isLoadingTreasury } = useCollection<Treasury>(treasuriesQuery);
+  const treasury = treasuries?.[0];
+
+  const proposalsQuery = useMemoFirebase(() => 
+    firestore ? collection(firestore, 'treasuries', TREASURY_ID, 'proposals') : null
+  , [firestore]);
+  const { data: proposals, isLoading: isLoadingProposals } = useCollection<Proposal>(proposalsQuery);
+  
+  const ownersQuery = useMemoFirebase(() =>
+    firestore ? collection(firestore, 'users') : null
+  , [firestore]);
+  const {data: owners, isLoading: isLoadingOwners} = useCollection<Owner>(ownersQuery);
+
+  const handleCreateProposal = useCallback(async (newProposalData: Omit<Proposal, 'id' | 'status' | 'approvals' | 'createdAt' | 'aiAnalysis' | 'proposerId' | 'treasuryId'>) => {
+    if (!firestore || !user || !treasury) return;
+
+    const proposalRef = collection(firestore, 'treasuries', TREASURY_ID, 'proposals');
+    const newProposal = {
       ...newProposalData,
-      id: `prop-${Date.now()}`,
+      treasuryId: TREASURY_ID,
+      proposerId: user.uid,
       status: 'pending',
       approvals: [],
-      createdAt: new Date().toISOString(),
+      createdAt: serverTimestamp(),
       aiAnalysis: { status: 'idle' },
     };
-    setProposals(prev => [newProposal, ...prev]);
+    
+    await addDocumentNonBlocking(proposalRef, newProposal);
+
     toast({
       title: "Proposal Created",
       description: `Your proposal "${newProposal.title}" has been submitted.`,
     });
-  }, [toast]);
+  }, [firestore, user, toast, treasury]);
 
-  const handleUpdatePolicy = useCallback((newPolicy: string) => {
-    setTreasury(prev => ({ ...prev, policy: newPolicy }));
+  const handleUpdatePolicy = useCallback(async (newPolicy: string) => {
+    if (!firestore || !treasury) return;
+    const treasuryRef = doc(firestore, 'treasuries', TREASURY_ID);
+    await updateDocumentNonBlocking(treasuryRef, { policy: newPolicy });
     toast({
       title: "Policy Updated",
       description: "The treasury policy has been successfully updated.",
     });
-  }, [toast]);
+  }, [firestore, toast, treasury]);
 
-  const handleDeposit = useCallback((amount: number) => {
-    setTreasury(prev => ({ ...prev, totalAssets: prev.totalAssets + amount }));
+  const handleDeposit = useCallback(async (amount: number) => {
+    if (!firestore || !treasury) return;
+    const treasuryRef = doc(firestore, 'treasuries', TREASURY_ID);
+    await updateDocumentNonBlocking(treasuryRef, { totalAssets: treasury.totalAssets + amount });
     toast({
       title: "Deposit Successful",
       description: `${amount.toLocaleString()} ${treasury.assetSymbol} has been deposited to the treasury.`,
     });
-  }, [toast, treasury.assetSymbol]);
+  }, [firestore, toast, treasury]);
 
-  const handleAnalysisComplete = useCallback((proposalId: string, aiAnalysis: AIAnalysisState) => {
-    setProposals(prev => prev.map(p => p.id === proposalId ? { ...p, aiAnalysis } : p));
-  }, []);
+  const handleAnalysisComplete = useCallback(async (proposalId: string, aiAnalysis: AIAnalysisState) => {
+    if (!firestore || !treasury) return;
+    const proposalRef = doc(firestore, 'treasuries', TREASURY_ID, 'proposals', proposalId);
+    await updateDocumentNonBlocking(proposalRef, { aiAnalysis });
+  }, [firestore, treasury]);
   
-  const handleApprove = useCallback((proposalId: string) => {
-    // In a real app, this would be the connected user's address.
-    const currentUserAddress = initialOwners[0].address; 
-    setProposals(prev => prev.map(p => {
-      if (p.id === proposalId && !p.approvals.includes(currentUserAddress)) {
-        const updatedProposal = { ...p, approvals: [...p.approvals, currentUserAddress] };
-        toast({
-          title: "Proposal Approved",
-          description: `You have approved "${updatedProposal.title}".`,
-        });
-        return updatedProposal;
-      }
-      return p;
-    }));
-  }, [initialOwners, toast]);
+  const handleApprove = useCallback(async (proposalId: string) => {
+    if(!user || !treasury) return;
+    try {
+      await approveProposal({
+        proposalId,
+        treasuryId: TREASURY_ID,
+        signerId: user.uid,
+      });
+      toast({
+        title: "Proposal Approved",
+        description: "Your approval has been recorded.",
+      });
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Approval Failed",
+        description: error instanceof Error ? error.message : "An unknown error occurred.",
+      });
+    }
+  }, [user, toast, treasury]);
 
-  const handleExecute = useCallback((proposalId: string) => {
-    setProposals(prev => prev.map(p => {
-      if (p.id === proposalId) {
-        setTreasury(t => ({...t, totalAssets: t.totalAssets - p.value}));
-        toast({
-          title: "Proposal Executed",
-          description: `"${p.title}" has been executed successfully.`,
-        });
-        return { ...p, status: 'executed' };
-      }
-      return p;
-    }));
-  }, [toast]);
+  const handleExecute = useCallback(async (proposalId: string) => {
+    if (!treasury) return;
+    try {
+      const result = await executeProposal({ proposalId, treasuryId: TREASURY_ID });
+      toast({
+        title: "Execution Submitted",
+        description: `Transaction submitted with hash: ${result.txHash.slice(0,10)}...`,
+      });
+    } catch (error) {
+       toast({
+        variant: "destructive",
+        title: "Execution Failed",
+        description: error instanceof Error ? error.message : "An unknown error occurred.",
+      });
+    }
+  }, [toast, treasury]);
+  
+  if (isLoadingTreasury || isLoadingProposals || isLoadingOwners || !treasury || !proposals || !owners) {
+    return <div className="text-center">Loading Treasury Data...</div>;
+  }
 
   return (
     <>
@@ -108,11 +149,11 @@ export function Dashboard({
             onAnalysisComplete={handleAnalysisComplete}
             onApprove={handleApprove}
             onExecute={handleExecute}
-            owners={initialOwners}
+            owners={owners}
           />
         </div>
         <div className="grid auto-rows-max gap-4 md:gap-8 lg:col-span-1 xl:col-span-1">
-          <OwnerList owners={initialOwners} />
+          <OwnerList owners={owners} />
           <PolicyEditor policy={treasury.policy} onUpdatePolicy={handleUpdatePolicy} />
           <EmergencyShutdown />
         </div>

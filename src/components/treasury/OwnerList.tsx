@@ -13,12 +13,12 @@ export function OwnerList({ owners }: { owners: Owner[] }) {
           {owners.map(owner => (
             <div key={owner.id} className="flex items-center gap-4">
               <Avatar className="h-10 w-10">
-                <AvatarImage src={owner.avatarUrl} alt={owner.name} data-ai-hint="person face" />
-                <AvatarFallback>{owner.name.charAt(0)}</AvatarFallback>
+                <AvatarImage src={owner.avatarUrl} alt={owner.displayName} data-ai-hint="person face" />
+                <AvatarFallback>{owner.displayName?.charAt(0)}</AvatarFallback>
               </Avatar>
               <div>
-                <p className="font-medium">{owner.name}</p>
-                <p className="text-xs text-muted-foreground font-mono">{owner.address.slice(0, 6)}...{owner.address.slice(-4)}</p>
+                <p className="font-medium">{owner.displayName}</p>
+                <p className="text-xs text-muted-foreground font-mono">{owner.email}</p>
               </div>
             </div>
           ))}

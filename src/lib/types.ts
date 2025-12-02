@@ -1,34 +1,50 @@
-import type { ValidateProposalPolicyOutput } from "@/ai/flows/validate-proposal-policy";
-
-export type Owner = {
+export type Treasury = {
   id: string;
-  address: string;
   name: string;
-  avatarUrl: string;
+  description: string;
+  ownerIds: string[];
+  threshold: number;
+  createdAt: string;
 };
-
-export type AIAnalysisState = (ValidateProposalPolicyOutput & { status: 'done' }) |
-  { status: 'loading' } |
-  { status: 'error'; error: string } |
-  { status: 'idle' };
-
 
 export type Proposal = {
   id: string;
+  treasuryId: string;
+  proposerId: string;
   title: string;
   description: string;
-  targetAddress: string;
-  value: number;
-  status: 'pending' | 'approved' | 'executed' | 'rejected';
-  approvals: string[]; // List of owner addresses who approved
+  category: string;
+  payload: {
+    type: 'transfer';
+    recipient: string;
+    amount: number;
+    token: string;
+  };
+  status: 'pending' | 'executed' | 'rejected';
+  approvalCount: number;
   createdAt: string;
-  aiAnalysis: AIAnalysisState;
 };
 
-export type Treasury = {
-  totalAssets: number;
-  assetSymbol: string;
-  ownersCount: number;
-  approvalThreshold: number; // This is the emergency/default threshold
-  policy: string;
+export type Signature = {
+  id: string;
+  signer: string;
+  signature: string;
+  createdAt: string;
+};
+
+export type Policy = {
+  id: string;
+  treasuryId: string;
+  type: 'spending_limit' | 'whitelist';
+  configuration: Record<string, any>;
+  enabled: boolean;
+};
+
+export type TransactionLog = {
+  id: string;
+  treasuryId: string;
+  proposalId: string;
+  transactionHash: string;
+  status: 'success' | 'failed';
+  timestamp: string;
 };
