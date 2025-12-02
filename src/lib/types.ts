@@ -1,10 +1,21 @@
+
+import { Timestamp } from "firebase/firestore";
+
 export type Treasury = {
   id: string;
   name: string;
-  description: string;
-  ownerIds: string[];
-  threshold: number;
-  createdAt: string;
+  totalAssets: number;
+  assetSymbol: string;
+  ownersCount: number;
+  approvalThreshold: number;
+  policy: string;
+};
+
+export type AIAnalysisState = {
+    status: 'idle' | 'loading' | 'done' | 'error';
+    requiredApprovals?: number;
+    policyComplianceExplanation?: string;
+    error?: string;
 };
 
 export type Proposal = {
@@ -13,17 +24,20 @@ export type Proposal = {
   proposerId: string;
   title: string;
   description: string;
-  category: string;
-  payload: {
-    type: 'transfer';
-    recipient: string;
-    amount: number;
-    token: string;
-  };
+  targetAddress: string;
+  value: number;
   status: 'pending' | 'executed' | 'rejected';
-  approvalCount: number;
-  createdAt: string;
+  approvals: string[];
+  createdAt: Timestamp | string;
+  aiAnalysis: AIAnalysisState;
 };
+
+export type Owner = {
+    id: string;
+    displayName: string | null;
+    email: string | null;
+    avatarUrl?: string;
+}
 
 export type Signature = {
   id: string;
